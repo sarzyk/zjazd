@@ -10,7 +10,7 @@
     color-scheme: dark;
     --bg: #0f1216; --card: #181d24; --line: #2a313b;
     --text: #eef1f5; --muted: #98a3b1;
-    --green: #15803d; --red: #b91c1c; --warn: #f59e0b; --danger: #ef4444;
+    --green: #15803d; --red: #b91c1c; --ok: #4ade80; --bad: #f87171;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
@@ -22,16 +22,10 @@
   h1 { font-size: 1.25rem; text-align: center; }
   h2 { font-size: 1.05rem; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
-  .counter { text-align: center; border-width: 2px; }
-  .counter .label { color: var(--muted); }
-  #count { font-size: clamp(5rem, 30vw, 11rem); font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
-  #free { color: var(--muted); }
-  .counter.full { border-color: var(--warn); }
-  .counter.full #count { color: var(--warn); }
-  .counter.over { border-color: var(--danger); background: #3a1417; }
-  .counter.over #count { color: #ff8a8a; }
-  .alert { padding: 14px; border-radius: 12px; font-weight: 700; text-align: center; background: var(--danger); color: #fff; }
-  .alert.full { background: var(--warn); color: #1a1200; }
+  .counter { text-align: center; border-width: 2px; border-color: var(--ok); color: var(--ok); }
+  #count { font-size: clamp(2.6rem, 14.5vw, 6rem); font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .counter.over { border-color: var(--bad); color: var(--bad); background: #3a1417; }
+  .alert { padding: 14px; border-radius: 12px; font-weight: 700; text-align: center; background: var(--red); color: #fff; }
   [hidden] { display: none !important; }
   button {
     font: inherit; font-weight: 700; color: #fff; cursor: pointer;
@@ -46,23 +40,17 @@
   .moves small { display: block; font-size: 0.95rem; font-weight: 500; }
   .in { background: var(--green); }
   .out { background: var(--red); }
-  .limit label { display: block; margin-bottom: 8px; color: var(--muted); }
-  .row { display: flex; gap: 8px; }
-  input {
-    flex: 1; min-width: 0; font: inherit; font-size: 1.1rem; min-height: 48px; padding: 0 12px;
-    background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 12px;
-  }
   .secondary { background: #374151; }
   .reset { background: transparent; border: 2px solid var(--red); color: #fca5a5; }
   .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .table-wrap { max-height: 50vh; overflow: auto; margin-top: 10px; }
+  @media (max-width: 359px) { .table-wrap { margin-left: -12px; margin-right: -12px; } table th, table td { font-size: 0.72rem; } }
   table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  th, td { padding: 10px 6px; text-align: left; border-bottom: 1px solid var(--line); }
-  th { position: sticky; top: 0; background: var(--card); color: var(--muted); font-size: 0.85rem; }
+  th, td { padding: 10px 2px; text-align: left; border-bottom: 1px solid var(--line); font-size: 0.8rem; }
+  th { position: sticky; top: 0; background: var(--card); color: var(--muted); font-size: 0.8rem; }
   th:last-child, td:last-child { text-align: right; }
-  td.in-text { color: #4ade80; font-weight: 700; background: none; }
-  td.out-text { color: #f87171; font-weight: 700; }
-  td small { display: block; color: var(--muted); font-size: 0.75rem; }
+  td.ok { color: var(--ok); font-weight: 700; }
+  td.bad { color: var(--bad); font-weight: 700; }
   #empty { color: var(--muted); text-align: center; padding: 20px 0 6px; }
 </style>
 </head>
@@ -75,25 +63,15 @@
   </div>
 
   <section class="card counter" id="counter">
-    <div class="label">Na terenie obiektu</div>
-    <div id="count" aria-live="polite">0</div>
-    <div id="free"></div>
+    <div id="label">Czas do wyjazdu</div>
+    <div id="count" role="timer">07:30:00</div>
+    <div id="info"></div>
   </section>
 
-  <div id="warning" class="alert" role="alert" hidden></div>
-
   <div class="moves">
-    <button type="button" class="in" id="btnIn">+ ZJAZD<small>(Wejście)</small></button>
-    <button type="button" class="out" id="btnOut">- WYJAZD<small>(Wyjście)</small></button>
+    <button type="button" class="in" id="btnIn">ZJAZD<small>(start odliczania)</small></button>
+    <button type="button" class="out" id="btnOut">WYJAZD<small>(koniec)</small></button>
   </div>
-
-  <form class="card limit" id="limitForm" novalidate>
-    <label for="limit">Maksymalna liczba miejsc (opcjonalnie, puste = bez limitu)</label>
-    <div class="row">
-      <input id="limit" type="number" inputmode="numeric" min="1" step="1" placeholder="bez limitu">
-      <button type="submit" class="secondary">Zapisz</button>
-    </div>
-  </form>
 
   <div class="tools">
     <button type="button" class="secondary" id="btnExport">Eksportuj do CSV</button>
@@ -101,13 +79,13 @@
   </div>
 
   <section class="card">
-    <h2>Historia zdarzeń (<span id="total">0</span>)</h2>
+    <h2>Historia zmian (<span id="total">0</span>)</h2>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Godzina</th><th>Ruch</th><th>Stan po</th></tr></thead>
+        <thead><tr><th>Zjazd</th><th>Wyjazd</th><th>Czas</th><th>+/−</th></tr></thead>
         <tbody id="history"></tbody>
       </table>
-      <p id="empty">Brak zdarzeń.</p>
+      <p id="empty">Brak zakończonych zmian.</p>
     </div>
   </section>
 </main>
@@ -115,22 +93,30 @@
 <script>
 (() => {
   "use strict";
-  const KEY = "licznik-zjazd-wyjazd-v1";
+  const KEY = "licznik-zjazd-wyjazd-v2";
+  const SHIFT = 7.5 * 60 * 60 * 1000;
   const $ = (id) => document.getElementById(id);
   const pad = (n) => String(n).padStart(2, "0");
-  const time = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-  const date = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  const emptyState = () => ({ count: 0, limit: null, history: [] });
-  const isInt = (n, min) => Number.isInteger(n) && n >= min;
+  const time = (ts) => { const d = new Date(ts); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+  const date = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const hms = (sec) => `${pad(Math.floor(sec / 3600))}:${pad(Math.floor(sec / 60) % 60)}:${pad(sec % 60)}`;
+  const emptyState = () => ({ start: null, history: [] });
+
+  // Czas do końca zmiany (lub po czasie) dla podanego czasu pracy w ms
+  function balance(worked) {
+    const left = SHIFT - worked;
+    const over = left < 0;
+    const sec = over ? Math.floor(-left / 1000) : Math.ceil(left / 1000);
+    return { over, text: (over ? "−" : "") + hms(sec) };
+  }
 
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY));
-      if (s && isInt(s.count, 0) && Array.isArray(s.history)) {
+      if (s && Array.isArray(s.history)) {
         return {
-          count: s.count,
-          limit: isInt(s.limit, 1) ? s.limit : null,
-          history: s.history.filter((e) => e && isInt(e.ts, 0) && isInt(e.after, 0) && (e.type === "in" || e.type === "out"))
+          start: Number.isInteger(s.start) ? s.start : null,
+          history: s.history.filter((e) => e && Number.isInteger(e.start) && Number.isInteger(e.end))
         };
       }
     } catch (e) { /* brak dostępu lub uszkodzone dane */ }
@@ -138,6 +124,8 @@
   }
 
   let state = load();
+  // Gdy zapis nie działa, zostajemy przy stanie w pamięci
+  const fresh = () => ($("storageError").hidden ? load() : state);
 
   function save() {
     try {
@@ -148,25 +136,29 @@
     }
   }
 
-  const label = (type) => (type === "in" ? "Zjazd" : "Wyjazd");
+  // Różnica względem 7,5 h: plus = dłużej, minus = krócej
+  function diff(e) {
+    const ms = e.end - e.start - SHIFT;
+    return { over: ms > 0, text: (ms > 0 ? "+" : "−") + hms(Math.floor(Math.abs(ms) / 1000)) };
+  }
+
+  function tick() {
+    const last = state.history[state.history.length - 1];
+    const running = state.start !== null;
+    const worked = running ? Math.max(0, Date.now() - state.start) : 0;
+    const b = balance(worked);
+    $("counter").classList.toggle("over", b.over);
+    $("label").textContent = b.over ? "CZAS PRZEKROCZONY" : "Czas do wyjazdu";
+    $("count").textContent = b.text;
+    $("info").textContent = running
+      ? `Zjazd: ${time(state.start)} · Planowany wyjazd: ${time(state.start + SHIFT)}`
+      : last ? `Ostatni wyjazd: ${time(last.end)}` : "Naciśnij ZJAZD, aby rozpocząć";
+  }
 
   function render() {
-    const { count, limit, history } = state;
-    const over = limit !== null && count > limit;
-    const full = limit !== null && count === limit;
-
-    $("count").textContent = count;
-    $("counter").classList.toggle("over", over);
-    $("counter").classList.toggle("full", full);
-    $("free").textContent = limit === null ? "" : `Limit: ${limit} · Wolne: ${Math.max(0, limit - count)}`;
-
-    const warning = $("warning");
-    warning.hidden = !over && !full;
-    warning.classList.toggle("full", full);
-    const message = over ? `⚠️ PRZEKROCZONO LIMIT MIEJSC o ${count - limit}!` : full ? "Komplet – brak wolnych miejsc" : "";
-    if (warning.textContent !== message) warning.textContent = message;
-
-    $("btnOut").disabled = count === 0;
+    const { start, history } = state;
+    $("btnIn").disabled = start !== null;
+    $("btnOut").disabled = start === null;
     $("total").textContent = history.length;
     $("empty").hidden = history.length > 0;
     $("btnExport").disabled = history.length === 0;
@@ -174,76 +166,61 @@
     const rows = document.createDocumentFragment();
     for (let i = history.length - 1; i >= 0; i--) {
       const e = history[i];
-      const d = new Date(e.ts);
+      const d = diff(e);
       const tr = document.createElement("tr");
-      const when = tr.insertCell();
-      when.textContent = time(d);
+      [time(e.start), time(e.end), hms(Math.floor((e.end - e.start) / 1000))]
+        .forEach((v) => { tr.insertCell().textContent = v; });
       const day = document.createElement("small");
-      day.textContent = date(d);
-      when.append(day);
-      const kind = tr.insertCell();
-      kind.textContent = label(e.type);
-      kind.className = e.type === "in" ? "in-text" : "out-text";
-      tr.insertCell().textContent = e.after;
+      day.textContent = date(e.start);
+      tr.cells[0].append(day);
+      const cell = tr.insertCell();
+      cell.textContent = d.text;
+      cell.className = d.over ? "bad" : "ok";
       rows.append(tr);
     }
     $("history").replaceChildren(rows);
+    tick();
   }
 
-  function move(type) {
+  $("btnIn").addEventListener("click", () => {
     state = fresh();
-    if (type === "out" && state.count === 0) return render();
-    state.count += type === "in" ? 1 : -1;
-    state.history.push({ ts: Date.now(), type, after: state.count });
-    save();
-    render();
-    if (navigator.vibrate) navigator.vibrate(30);
-  }
-
-  // Świeży odczyt chroni przed nadpisaniem zmian z innej karty;
-  // gdy zapis nie działa, zostajemy przy stanie w pamięci.
-  function fresh() {
-    return $("storageError").hidden ? load() : state;
-  }
-
-  $("btnIn").addEventListener("click", () => move("in"));
-  $("btnOut").addEventListener("click", () => move("out"));
-
-  $("limitForm").addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    const input = $("limit");
-    const raw = input.value.trim();
-    const value = Number(raw);
-    if (input.validity.badInput || (raw !== "" && !isInt(value, 1))) {
-      alert("Podaj liczbę całkowitą większą od 0 albo zostaw pole puste.");
-      return;
+    if (state.start === null) {
+      state.start = Date.now();
+      save();
+      if (navigator.vibrate) navigator.vibrate(30);
     }
-    state = fresh();
-    state.limit = raw === "" ? null : value;
-    save();
     render();
-    input.blur();
+  });
+
+  $("btnOut").addEventListener("click", () => {
+    if (!confirm("Zakończyć odliczanie (WYJAZD)?")) return;
+    state = fresh();
+    if (state.start !== null) {
+      state.history.push({ start: state.start, end: Date.now() });
+      state.start = null;
+      save();
+    }
+    render();
   });
 
   $("btnReset").addEventListener("click", () => {
     if (!confirm("Wyzerować licznik i usunąć całą historię?\nTej operacji nie można cofnąć.")) return;
-    state = { ...emptyState(), limit: fresh().limit };
+    state = emptyState();
     save();
     render();
   });
 
   $("btnExport").addEventListener("click", () => {
-    const lines = [["Lp", "Data", "Godzina", "Ruch", "Stan po operacji"]];
+    const lines = [["Lp", "Data zjazdu", "Zjazd", "Wyjazd", "Czas", "Różnica od 7,5 h"]];
     state.history.forEach((e, i) => {
-      const d = new Date(e.ts);
-      lines.push([i + 1, date(d), time(d), label(e.type), e.after]);
+      lines.push([i + 1, date(e.start), time(e.start), time(e.end), hms(Math.floor((e.end - e.start) / 1000)), diff(e).text.replace("−", "-")]);
     });
     // BOM i średnik: poprawne otwieranie w polskim Excelu
     const csv = "\uFEFF" + lines.map((l) => l.join(";")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `zjazd-wyjazd_${date(new Date())}.csv`;
+    a.download = `zjazd-wyjazd_${date(Date.now())}.csv`;
     document.body.append(a);
     a.click();
     a.remove();
@@ -253,11 +230,10 @@
   window.addEventListener("storage", (ev) => {
     if (ev.key !== KEY && ev.key !== null) return;
     state = load();
-    $("limit").value = state.limit ?? "";
     render();
   });
-
-  $("limit").value = state.limit ?? "";
+  document.addEventListener("visibilitychange", tick);
+  setInterval(tick, 250);
   render();
 })();
 </script>
