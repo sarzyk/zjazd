@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1216">
+<title>Licznik Zjazd-Wyjazd</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0f1216; --card: #181d24; --line: #2a313b;
+    --text: #eef1f5; --muted: #98a3b1;
+    --green: #15803d; --red: #b91c1c; --warn: #f59e0b; --danger: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
+  }
+  main { max-width: 640px; margin: 0 auto; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+  h1 { font-size: 1.25rem; text-align: center; }
+  h2 { font-size: 1.05rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+  .counter { text-align: center; border-width: 2px; }
+  .counter .label { color: var(--muted); }
+  #count { font-size: clamp(5rem, 30vw, 11rem); font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  #free { color: var(--muted); }
+  .counter.full { border-color: var(--warn); }
+  .counter.full #count { color: var(--warn); }
+  .counter.over { border-color: var(--danger); background: #3a1417; }
+  .counter.over #count { color: #ff8a8a; }
+  .alert { padding: 14px; border-radius: 12px; font-weight: 700; text-align: center; background: var(--danger); color: #fff; }
+  .alert.full { background: var(--warn); color: #1a1200; }
+  [hidden] { display: none !important; }
+  button {
+    font: inherit; font-weight: 700; color: #fff; cursor: pointer;
+    border: 0; border-radius: 14px; min-height: 48px; padding: 10px 16px;
+    touch-action: manipulation; user-select: none; -webkit-user-select: none;
+  }
+  button:active:not(:disabled) { transform: scale(0.97); filter: brightness(1.15); }
+  button:disabled { opacity: 0.4; cursor: default; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #60a5fa; outline-offset: 2px; }
+  .moves { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .moves button { min-height: 140px; font-size: clamp(1.2rem, 5vw, 1.6rem); }
+  .moves small { display: block; font-size: 0.95rem; font-weight: 500; }
+  .in { background: var(--green); }
+  .out { background: var(--red); }
+  .limit label { display: block; margin-bottom: 8px; color: var(--muted); }
+  .row { display: flex; gap: 8px; }
+  input {
+    flex: 1; min-width: 0; font: inherit; font-size: 1.1rem; min-height: 48px; padding: 0 12px;
+    background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 12px;
+  }
+  .secondary { background: #374151; }
+  .reset { background: transparent; border: 2px solid var(--red); color: #fca5a5; }
+  .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .table-wrap { max-height: 50vh; overflow: auto; margin-top: 10px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 10px 6px; text-align: left; border-bottom: 1px solid var(--line); }
+  th { position: sticky; top: 0; background: var(--card); color: var(--muted); font-size: 0.85rem; }
+  th:last-child, td:last-child { text-align: right; }
+  td.in-text { color: #4ade80; font-weight: 700; background: none; }
+  td.out-text { color: #f87171; font-weight: 700; }
+  td small { display: block; color: var(--muted); font-size: 0.75rem; }
+  #empty { color: var(--muted); text-align: center; padding: 20px 0 6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Licznik Zjazd-Wyjazd</h1>
+
+  <div id="storageError" class="alert" role="alert" hidden>
+    Nie można zapisać danych w przeglądarce. Po odświeżeniu strony mogą zniknąć – wyeksportuj CSV.
+  </div>
+
+  <section class="card counter" id="counter">
+    <div class="label">Na terenie obiektu</div>
+    <div id="count" aria-live="polite">0</div>
+    <div id="free"></div>
+  </section>
+
+  <div id="warning" class="alert" role="alert" hidden></div>
+
+  <div class="moves">
+    <button type="button" class="in" id="btnIn">+ ZJAZD<small>(Wejście)</small></button>
+    <button type="button" class="out" id="btnOut">- WYJAZD<small>(Wyjście)</small></button>
+  </div>
+
+  <form class="card limit" id="limitForm" novalidate>
+    <label for="limit">Maksymalna liczba miejsc (opcjonalnie, puste = bez limitu)</label>
+    <div class="row">
+      <input id="limit" type="number" inputmode="numeric" min="1" step="1" placeholder="bez limitu">
+      <button type="submit" class="secondary">Zapisz</button>
+    </div>
+  </form>
+
+  <div class="tools">
+    <button type="button" class="secondary" id="btnExport">Eksportuj do CSV</button>
+    <button type="button" class="reset" id="btnReset">Resetuj licznik</button>
+  </div>
+
+  <section class="card">
+    <h2>Historia zdarzeń (<span id="total">0</span>)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Godzina</th><th>Ruch</th><th>Stan po</th></tr></thead>
+        <tbody id="history"></tbody>
+      </table>
+      <p id="empty">Brak zdarzeń.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const KEY = "licznik-zjazd-wyjazd-v1";
+  const $ = (id) => document.getElementById(id);
+  const pad = (n) => String(n).padStart(2, "0");
+  const time = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const date = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const emptyState = () => ({ count: 0, limit: null, history: [] });
+  const isInt = (n, min) => Number.isInteger(n) && n >= min;
+
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY));
+      if (s && isInt(s.count, 0) && Array.isArray(s.history)) {
+        return {
+          count: s.count,
+          limit: isInt(s.limit, 1) ? s.limit : null,
+          history: s.history.filter((e) => e && isInt(e.ts, 0) && isInt(e.after, 0) && (e.type === "in" || e.type === "out"))
+        };
+      }
+    } catch (e) { /* brak dostępu lub uszkodzone dane */ }
+    return emptyState();
+  }
+
+  let state = load();
+
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+      $("storageError").hidden = true;
+    } catch (e) {
+      $("storageError").hidden = false;
+    }
+  }
+
+  const label = (type) => (type === "in" ? "Zjazd" : "Wyjazd");
+
+  function render() {
+    const { count, limit, history } = state;
+    const over = limit !== null && count > limit;
+    const full = limit !== null && count === limit;
+
+    $("count").textContent = count;
+    $("counter").classList.toggle("over", over);
+    $("counter").classList.toggle("full", full);
+    $("free").textContent = limit === null ? "" : `Limit: ${limit} · Wolne: ${Math.max(0, limit - count)}`;
+
+    const warning = $("warning");
+    warning.hidden = !over && !full;
+    warning.classList.toggle("full", full);
+    const message = over ? `⚠️ PRZEKROCZONO LIMIT MIEJSC o ${count - limit}!` : full ? "Komplet – brak wolnych miejsc" : "";
+    if (warning.textContent !== message) warning.textContent = message;
+
+    $("btnOut").disabled = count === 0;
+    $("total").textContent = history.length;
+    $("empty").hidden = history.length > 0;
+    $("btnExport").disabled = history.length === 0;
+
+    const rows = document.createDocumentFragment();
+    for (let i = history.length - 1; i >= 0; i--) {
+      const e = history[i];
+      const d = new Date(e.ts);
+      const tr = document.createElement("tr");
+      const when = tr.insertCell();
+      when.textContent = time(d);
+      const day = document.createElement("small");
+      day.textContent = date(d);
+      when.append(day);
+      const kind = tr.insertCell();
+      kind.textContent = label(e.type);
+      kind.className = e.type === "in" ? "in-text" : "out-text";
+      tr.insertCell().textContent = e.after;
+      rows.append(tr);
+    }
+    $("history").replaceChildren(rows);
+  }
+
+  function move(type) {
+    state = fresh();
+    if (type === "out" && state.count === 0) return render();
+    state.count += type === "in" ? 1 : -1;
+    state.history.push({ ts: Date.now(), type, after: state.count });
+    save();
+    render();
+    if (navigator.vibrate) navigator.vibrate(30);
+  }
+
+  // Świeży odczyt chroni przed nadpisaniem zmian z innej karty;
+  // gdy zapis nie działa, zostajemy przy stanie w pamięci.
+  function fresh() {
+    return $("storageError").hidden ? load() : state;
+  }
+
+  $("btnIn").addEventListener("click", () => move("in"));
+  $("btnOut").addEventListener("click", () => move("out"));
+
+  $("limitForm").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const input = $("limit");
+    const raw = input.value.trim();
+    const value = Number(raw);
+    if (input.validity.badInput || (raw !== "" && !isInt(value, 1))) {
+      alert("Podaj liczbę całkowitą większą od 0 albo zostaw pole puste.");
+      return;
+    }
+    state = fresh();
+    state.limit = raw === "" ? null : value;
+    save();
+    render();
+    input.blur();
+  });
+
+  $("btnReset").addEventListener("click", () => {
+    if (!confirm("Wyzerować licznik i usunąć całą historię?\nTej operacji nie można cofnąć.")) return;
+    state = { ...emptyState(), limit: fresh().limit };
+    save();
+    render();
+  });
+
+  $("btnExport").addEventListener("click", () => {
+    const lines = [["Lp", "Data", "Godzina", "Ruch", "Stan po operacji"]];
+    state.history.forEach((e, i) => {
+      const d = new Date(e.ts);
+      lines.push([i + 1, date(d), time(d), label(e.type), e.after]);
+    });
+    // BOM i średnik: poprawne otwieranie w polskim Excelu
+    const csv = "\uFEFF" + lines.map((l) => l.join(";")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `zjazd-wyjazd_${date(new Date())}.csv`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+
+  window.addEventListener("storage", (ev) => {
+    if (ev.key !== KEY && ev.key !== null) return;
+    state = load();
+    $("limit").value = state.limit ?? "";
+    render();
+  });
+
+  $("limit").value = state.limit ?? "";
+  render();
+})();
+</script>
+</body>
+</html>
