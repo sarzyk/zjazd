@@ -1,0 +1,2 @@
+# zjazd
+licznik zjazd-wyjazd
